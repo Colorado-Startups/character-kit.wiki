@@ -1,0 +1,53 @@
+# Architecture
+
+One public repository (`Colorado-Startups/character-kit`) supplies shared plumbing across all nine character products. Every app keeps its own game, art, store listing, and identifiers in its own repository.
+
+## 3-Layer App Boundary
+
+```text
++-------------------------------------------------------------------------+
+| THE GAME            stays in each app repo                              |
+| quest text · art · scenes · sound · product flows · store listing       |
++-------------------------------------------------------------------------+
+| APP CONFIG          stays in each app repo, one small config file       |
+| name · bundle ID · sign-in client IDs · allowed AI clients · bindings   |
++-------------------------------------------------------------------------+
+| CHARACTER-KIT       shared public base pinned to one version tag        |
+| setup UI · native shell · Worker /mcp base · build and store workflows  |
++-------------------------------------------------------------------------+
+```
+
+## Target Repository Layout
+
+| Path | Role | Phase |
+|---|---|---|
+| `crates/character-kit-core/` | Pure Rust OAuth, Cloudflare, GitHub, secrets, approval, and bundle logic tested against mocks | Phase 1 |
+| `crates/tauri-plugin-character-kit/` | Shared Tauri commands, generated `build.rs` permissions, and approval-window capability | Phase 1 |
+| `packages/app/` | Type-stripped Setup UI modules (`ipc`, `wizard`, `persist`, `approve`, `ai-clients`, `zip`, `png`, `quests`, `demo`, `disconnect`, `test-kit`) | Phase 2 |
+| `packages/worker/` | Unified `/mcp` endpoint handler, gates, security headers, and three auth modes | Phase 3 |
+| `packages/connect/` | Config-file writer with atomic mode `0600`, TOML support, backups, and symlink checks | Phase 2 |
+| `packages/pack/` | Generators for `server.json`, `.mcpb`, OpenAI Agent Plugins ZIP (`--openai-zip`), `annotations.title`, plugin manifests, and Microsoft 365 packages | Phase 3 |
+| `registry/ai-clients.json` | Single dated source of truth for supported AI desktop and CLI connectors | Phase 2 |
+| `store/` | Store packaging templates, policy tests, and doc templates | Phase 1 |
+| `pin/` | Unified `product.lock` JSON schema and CI checker | Phase 5 |
+| `conformance/` | Automated 5-step skeleton conformance suite | Phase 4 |
+| `sample-app/` | Minimal reference app built on Linux, macOS, and Windows in kit CI | Phase 1 |
+| `tools/` | `family-report.mjs` family baseline measurement script and tests | Phase 0 |
+| `.github/workflows/` | `ci.yml`, `wiki.yml`, and reusable `store-build.yml`, `linux-build.yml`, `release.yml`, `mcp-registry.yml`, `bump.yml` | Phases 0 to 3 |
+
+## Seven-Sites Platform Seam
+
+```mermaid
+flowchart LR
+  CK["character-kit"] --> MCP["/mcp Runtime (packages/worker)"]
+  CK --> AI["registry/ai-clients.json"]
+  CK --> PIN["pin/ product.lock Schema"]
+  MCP --> WS["website + 6 Regional Sites"]
+  AI --> WS
+  PIN --> WS
+  CK --> HUB["guild · startup-credits · private room hubs"]
+```
+
+- **Two-app rule**: A module enters the kit only when at least two apps need it.
+- **No app identifiers**: OAuth client IDs, Apple or Microsoft bundle IDs, and Cloudflare account IDs stay in per-app config and secrets.
+- **Seam ownership**: `character-kit` owns `/mcp` runtime, `registry/ai-clients.json`, `pin/`, and hub migration for `guild`, `startup-credits`, and private room hubs. The `seven-sites` plan owns `website`, the six region sites, and the `events`, `resources`, and three leaderboard hubs.
